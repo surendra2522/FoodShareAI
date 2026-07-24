@@ -95,14 +95,14 @@ fun NeuralFoodBackground() {
             )
         }
 
-        floatingItems.forEachIndexed { index, (icon, xFactor, yFactor) ->
-            val oscillationY = (blueWaveOscillation(waveState, index * 0.8f) * 12f).dp
-            val oscillationX = (blueWaveOscillation(waveState + 2f, index * 1.2f) * 10f).dp
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val pxWidth = maxWidth
+            val pxHeight = maxHeight
+            
+            floatingItems.forEachIndexed { index, (icon, xFactor, yFactor) ->
+                val oscillationY = (blueWaveOscillation(waveState, index * 0.8f) * 12f).dp
+                val oscillationX = (blueWaveOscillation(waveState + 2f, index * 1.2f) * 10f).dp
 
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val pxWidth = maxWidth
-                val pxHeight = maxHeight
-                
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
@@ -291,16 +291,16 @@ fun LoginScreen(
                             )
 
                             Card(
+                                onClick = {
+                                    selectedRole = roleKey 
+                                    email = if (roleKey == "donor") "shangrila@hotel.com" else "contact@hopehouse.org"
+                                    password = "password"
+                                    emailDirty = false
+                                    passwordDirty = false
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .scale(scale)
-                                    .clickable { 
-                                        selectedRole = roleKey 
-                                        email = if (roleKey == "donor") "shangrila@hotel.com" else "contact@hopehouse.org"
-                                        password = "password"
-                                        emailDirty = false
-                                        passwordDirty = false
-                                    }
                                     .testTag("role_${roleKey}_tab")
                                     .shadow(
                                         elevation = if (isSelected) 8.dp else 0.dp,
@@ -583,8 +583,8 @@ fun LoginScreen(
                     // Premium Gradient Action Button
                     val isEmailInputValid = email.isNotBlank() && emailRegex.matches(email.trim())
                     val isPasswordInputValid = password.length >= 6
-                    val isButtonEnabled = email.isNotBlank() && password.isNotBlank() && !isLoading
-                    val buttonBrush = if (isButtonEnabled) {
+                    val isFormComplete = email.isNotBlank() && password.isNotBlank()
+                    val buttonBrush = if (isFormComplete && !isLoading) {
                         Brush.horizontalGradient(
                             colors = listOf(EmeraldGreen, Color(0xFF059669))
                         )
@@ -600,10 +600,16 @@ fun LoginScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(buttonBrush)
-                            .clickable(enabled = isButtonEnabled) {
+                            .clickable(enabled = !isLoading) {
                                 emailDirty = true
                                 passwordDirty = true
-                                if (isEmailInputValid && isPasswordInputValid) {
+                                if (email.isBlank() || password.isBlank()) {
+                                    viewModel.setErrorMessage("Please enter both email address and password.")
+                                } else if (!isEmailInputValid) {
+                                    viewModel.setErrorMessage("Please enter a valid email address.")
+                                } else if (!isPasswordInputValid) {
+                                    viewModel.setErrorMessage("Password must be at least 6 characters.")
+                                } else {
                                     viewModel.login(email.trim(), password, selectedRole) {
                                         onLoginSuccess()
                                     }
@@ -630,7 +636,7 @@ fun LoginScreen(
                                 "Sign In",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isButtonEnabled) PureWhite else Color(0xFF64748B)
+                                color = if (isFormComplete) PureWhite else Color(0xFF94A3B8)
                             )
                         }
                     }
@@ -645,33 +651,36 @@ fun LoginScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Create Account",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = EmeraldGreen,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .clickable { onNavigateToRegister() }
-                            .testTag("create_account_btn")
-                    )
+                    TextButton(
+                        onClick = { onNavigateToRegister() },
+                        modifier = Modifier.testTag("create_account_btn")
+                    ) {
+                        Text(
+                            text = "Create Account",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldGreen,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
             // Admin Access Section as a small, professional text link
-            Text(
-                text = "Admin Access",
-                color = Color(0xFF64748B),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .clickable { onNavigateToAdminLogin() }
-                    .padding(8.dp)
-                    .testTag("admin_access_link")
-            )
+            TextButton(
+                onClick = { onNavigateToAdminLogin() },
+                modifier = Modifier.testTag("admin_access_link")
+            ) {
+                Text(
+                    text = "Admin Access",
+                    color = Color(0xFF64748B),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -1038,9 +1047,9 @@ fun RegisterScreen(
                     }
 
                     // Register Button submit
-                    val isRegFormValid = name.isNotBlank() && isNameValid && email.isNotBlank() && emailRegex.matches(email.trim()) && password.length >= 6
-                    val isButtonEnabled = name.isNotBlank() && email.isNotBlank() && password.isNotBlank() && !isLoading
-                    val regButtonBrush = if (isButtonEnabled) {
+                    val isRegFormValid = name.isNotBlank() && isNameValid && email.isNotBlank() && isEmailValid && password.length >= 6
+                    val isFormComplete = name.isNotBlank() && email.isNotBlank() && password.isNotBlank()
+                    val regButtonBrush = if (isFormComplete && !isLoading) {
                         Brush.horizontalGradient(
                             colors = listOf(EmeraldGreen, Color(0xFF059669))
                         )
@@ -1056,11 +1065,19 @@ fun RegisterScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(regButtonBrush)
-                            .clickable(enabled = isButtonEnabled) {
+                            .clickable(enabled = !isLoading) {
                                 nameDirty = true
                                 emailDirty = true
                                 passwordDirty = true
-                                if (isRegFormValid) {
+                                if (name.isBlank() || email.isBlank() || password.isBlank()) {
+                                    viewModel.setErrorMessage("Please fill in all registration fields.")
+                                } else if (!isNameValid) {
+                                    viewModel.setErrorMessage("Name must be at least 3 characters.")
+                                } else if (!isEmailValid) {
+                                    viewModel.setErrorMessage("Please enter a valid email address.")
+                                } else if (!isPasswordValid) {
+                                    viewModel.setErrorMessage("Password must be at least 6 characters.")
+                                } else {
                                     viewModel.register(email.trim(), name, password, selectedRole) {
                                         onRegisterSuccess()
                                     }
@@ -1076,7 +1093,7 @@ fun RegisterScreen(
                                 text = "Create Account", 
                                 fontSize = 16.sp, 
                                 fontWeight = FontWeight.Bold, 
-                                color = if (isButtonEnabled) PureWhite else Color(0xFF64748B)
+                                color = if (isFormComplete) PureWhite else Color(0xFF94A3B8)
                             )
                         }
                     }
@@ -1093,16 +1110,18 @@ fun RegisterScreen(
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Sign In",
-                color = EmeraldGreen,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .clickable { onNavigateToLogin() }
-                    .testTag("navigate_to_login")
-            )
+            TextButton(
+                onClick = { onNavigateToLogin() },
+                modifier = Modifier.testTag("navigate_to_login")
+            ) {
+                Text(
+                    text = "Sign In",
+                    color = EmeraldGreen,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
         }
@@ -1456,8 +1475,7 @@ fun AdminLoginScreen(
 
                     // Secure Login Submit Button
                     val isAdminFormValid = email.isNotBlank() && password.isNotBlank()
-                    val isButtonEnabled = email.isNotBlank() && password.isNotBlank() && !isLoading
-                    val buttonBrush = if (isButtonEnabled) {
+                    val buttonBrush = if (isAdminFormValid && !isLoading) {
                         Brush.horizontalGradient(
                             colors = listOf(RubyRed, Color(0xFFB91C1C))
                         )
@@ -1473,9 +1491,10 @@ fun AdminLoginScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(buttonBrush)
-                            .clickable(enabled = isButtonEnabled) {
-                                if (isAdminFormValid) {
-                                    // Log in forced with role "admin"
+                            .clickable(enabled = !isLoading) {
+                                if (email.isBlank() || password.isBlank()) {
+                                    viewModel.setErrorMessage("Please enter both admin email and password.")
+                                } else {
                                     viewModel.login(email.trim(), password, "admin") {
                                         onLoginSuccess()
                                     }
@@ -1502,7 +1521,7 @@ fun AdminLoginScreen(
                                 "Sign In to Admin Console",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isButtonEnabled) PureWhite else Color(0xFF64748B)
+                                color = if (isAdminFormValid) PureWhite else Color(0xFF94A3B8)
                             )
                         }
                     }
@@ -1512,28 +1531,30 @@ fun AdminLoginScreen(
             Spacer(modifier = Modifier.height(32.dp))
 
             // Navigation back to Main Portal login
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
+            TextButton(
+                onClick = { onNavigateToLogin() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigateToLogin() }
-                    .padding(12.dp)
                     .testTag("admin_exit_link")
             ) {
-                Icon(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "Back",
-                    tint = EmeraldGreen,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Return to Main Portal",
-                    color = EmeraldGreen,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Back",
+                        tint = EmeraldGreen,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Return to Main Portal",
+                        color = EmeraldGreen,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -1808,8 +1829,8 @@ fun ResetPasswordScreen(
 
                     // Submit Reset Password Button
                     val isResetFormValid = email.isNotBlank() && emailRegex.matches(email.trim()) && newPassword.length >= 6 && confirmPassword == newPassword
-                    val isButtonEnabled = email.isNotBlank() && newPassword.isNotBlank() && confirmPassword.isNotBlank() && !isLoading
-                    val buttonBrush = if (isButtonEnabled) {
+                    val isFormComplete = email.isNotBlank() && newPassword.isNotBlank() && confirmPassword.isNotBlank()
+                    val buttonBrush = if (isFormComplete && !isLoading) {
                         Brush.horizontalGradient(
                             colors = listOf(EmeraldGreen, Color(0xFF059669))
                         )
@@ -1825,11 +1846,19 @@ fun ResetPasswordScreen(
                             .height(52.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(buttonBrush)
-                            .clickable(enabled = isButtonEnabled) {
+                            .clickable(enabled = !isLoading) {
                                 emailDirty = true
                                 newPasswordDirty = true
                                 confirmPasswordDirty = true
-                                if (isResetFormValid) {
+                                if (email.isBlank() || newPassword.isBlank() || confirmPassword.isBlank()) {
+                                    viewModel.setErrorMessage("Please fill in all password reset fields.")
+                                } else if (!emailRegex.matches(email.trim())) {
+                                    viewModel.setErrorMessage("Please enter a valid email address.")
+                                } else if (newPassword.length < 6) {
+                                    viewModel.setErrorMessage("New password must be at least 6 characters.")
+                                } else if (newPassword != confirmPassword) {
+                                    viewModel.setErrorMessage("New password and confirm password do not match.")
+                                } else {
                                     viewModel.resetPassword(email.trim(), newPassword) {
                                         onResetSuccess()
                                     }
@@ -1845,7 +1874,7 @@ fun ResetPasswordScreen(
                                 "Complete Password Reset",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isButtonEnabled) PureWhite else Color(0xFF64748B)
+                                color = if (isFormComplete) PureWhite else Color(0xFF94A3B8)
                             )
                         }
                     }
@@ -1880,28 +1909,30 @@ fun ResetPasswordScreen(
             }
 
             // Return to login link
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
+            TextButton(
+                onClick = { onNavigateToLogin() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigateToLogin() }
-                    .padding(12.dp)
                     .testTag("reset_return_login_link")
             ) {
-                Icon(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "Back",
-                    tint = EmeraldGreen,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Return to Main Login",
-                    color = EmeraldGreen,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Back",
+                        tint = EmeraldGreen,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Return to Main Login",
+                        color = EmeraldGreen,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))

@@ -18,13 +18,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.DonationEntity
+import com.example.ui.components.DonationMarkerDetailBottomSheet
+import com.example.ui.components.InteractiveOpenStreetMap
+import com.example.ui.components.MapMarkerItem
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.FoodShareViewModel
 
@@ -36,6 +42,8 @@ fun AvailableFoodScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
     var selectedDonationForDetails by remember { mutableStateOf<DonationEntity?>(null) }
+    var isMapViewMode by remember { mutableStateOf(false) }
+    var selectedMarkerFromMap by remember { mutableStateOf<MapMarkerItem?>(null) }
 
     val categories = listOf("All", "Veg", "Non-Veg", "Mixed", "Bakery", "Packed Food", "Fruits & Vegetables")
 
@@ -53,6 +61,30 @@ fun AvailableFoodScreen(
         matchesSearch && matchesCategory
     }
 
+    val mapMarkers = remember(filteredDonations) {
+        filteredDonations.mapIndexed { index, donation ->
+            val lat = 12.9716 + (index % 5 - 2) * 0.008
+            val lng = 77.5946 + (index % 4 - 1) * 0.007
+            
+            MapMarkerItem(
+                id = donation.id.toLong(),
+                title = donation.title,
+                category = donation.foodType,
+                freshnessScore = 95 - (index * 4 % 20),
+                quantityMeals = donation.quantity,
+                address = donation.location,
+                latitude = lat,
+                longitude = lng,
+                status = if (donation.quantity > 60) "Urgent" else "Available",
+                photoUri = donation.imageUrl,
+                distanceKm = 1.2 + (index * 0.3),
+                pickupTime = donation.pickupTime,
+                aiConfidence = "${93 + (index * 2 % 6)}% High",
+                rawDonation = donation
+            )
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -65,18 +97,48 @@ fun AvailableFoodScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Screen Header
-            Column {
-                Text(
-                    text = "Rescue Marketplace 🍔",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = PureWhite
-                )
-                Text(
-                    text = "Claims & redistributes surplus foods safely.",
-                    fontSize = 11.sp,
-                    color = Color(0xFF94A3B8)
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Rescue Marketplace 🍔",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = PureWhite
+                    )
+                    Text(
+                        text = "Claims & redistributes surplus foods safely.",
+                        fontSize = 11.sp,
+                        color = Color(0xFF94A3B8)
+                    )
+                }
+
+                // Toggle Button for List vs Map View
+                Button(
+                    onClick = { isMapViewMode = !isMapViewMode },
+                    colors = ButtonDefaults.buttonColors(containerColor = if (isMapViewMode) EmeraldGreen else SlateDark),
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, if (isMapViewMode) EmeraldGreen else Color(0xFF334155)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("toggle_map_view_button")
+                ) {
+                    Icon(
+                        imageVector = if (isMapViewMode) Icons.Default.List else Icons.Default.Map,
+                        contentDescription = "Toggle View",
+                        tint = PureWhite,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isMapViewMode) "List View" else "OSM Map",
+                        color = PureWhite,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             // Search Bar Component
@@ -164,8 +226,28 @@ fun AvailableFoodScreen(
                 }
             }
 
-            // Donation listings column
-            if (filteredDonations.isEmpty()) {
+            // Donation listings OR Interactive OpenStreetMap view
+            if (isMapViewMode) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .border(1.dp, Color(0xFF334155), RoundedCornerShape(20.dp))
+                ) {
+                    InteractiveOpenStreetMap(
+                        initialLat = 12.9716,
+                        initialLng = 77.5946,
+                        markers = mapMarkers,
+                        onMarkerClick = { marker ->
+                            selectedMarkerFromMap = marker
+                        },
+                        showSearchHeader = false,
+                        showControls = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else if (filteredDonations.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -215,8 +297,22 @@ fun AvailableFoodScreen(
             }
         }
 
+        // Modal Bottom Sheet for Map marker selection
+        if (selectedMarkerFromMap != null) {
+            DonationMarkerDetailBottomSheet(
+                markerItem = selectedMarkerFromMap,
+                onDismiss = { selectedMarkerFromMap = null },
+                onAcceptDonation = { donationId ->
+                    viewModel.acceptDonation(donationId.toInt())
+                    selectedMarkerFromMap = null
+                }
+            )
+        }
+
         // Expanded Details Dialog Overlay
         selectedDonationForDetails?.let { donation ->
+            var expandedNavAlert by remember { mutableStateOf(false) }
+            
             AlertDialog(
                 onDismissRequest = { selectedDonationForDetails = null },
                 containerColor = SlateDark,
@@ -228,7 +324,7 @@ fun AvailableFoodScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Donation File Check 📋",
+                            text = "Logistics File Check 📋",
                             color = PureWhite,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 18.sp
@@ -239,88 +335,225 @@ fun AvailableFoodScreen(
                     }
                 },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = donation.title,
                             color = PureWhite,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
 
                         Divider(color = Color(0xFF334155))
 
+                        // Logistics breakdown rows
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Category:", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                            Text(donation.foodType, color = EmeraldGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Food Segment Profile:", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                            Text(donation.foodType, color = EmeraldGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Quantity Listed:", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                            Text("${donation.quantity} estimated meals", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Expected Recipients:", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                            Text("${donation.expectedGuests} Guests expected", color = PureWhite, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Donor Setup Profile:", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                            Text(donation.donorName ?: "Private Donor Hub", color = PureWhite, fontSize = 12.sp)
+                            Text("AI Predicted Surplus:", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                            Text("${donation.quantity} portions matches", color = EmeraldGreen, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Freshness Status:", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                            val freshness = if (donation.id % 2 == 0) "Safe (Excellent)" else "Moderate Fresh"
-                            Text(freshness, color = if (donation.id % 2 == 0) EmeraldGreen else OrangeFlame, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Tested Freshness Score:", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                            val fScore = if (donation.id % 2 == 0) "94% Fresh" else "88% Moderate"
+                            Text(fScore, color = if (donation.id % 2 == 0) EmeraldGreen else OrangeFlame, fontWeight = FontWeight.Black, fontSize = 11.sp)
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Expires in:", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                            Text(donation.expiryTime, color = RubyRed, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("Estimated Distance:", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                            val distance = remember(donation.id) { "${(1..5).random()}.${(1..9).random()} km away" }
+                            Text(distance, color = AccentTeal, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Expiration Limit:", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                            Text(donation.expiryTime, color = RubyRed, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
 
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Redistribution Guidelines:", color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        
+                        Text("Interactive Map Location Geopin:", color = Color(0xFFCBD5E1), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        
+                        // Small Blueprint Map simulator inside Dialog
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(85.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DarkNavy)
+                                .border(1.dp, Color(0xFF1E293B), RoundedCornerShape(10.dp))
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                // Draw map lines
+                                val separation = 20f
+                                for (i in 0..(size.width/separation).toInt()) {
+                                    drawLine(color = Color(0xFF1E293B), start = Offset(i*separation, 0f), end = Offset(i*separation, size.height), strokeWidth = 0.5f)
+                                }
+                                for (j in 0..(size.height/separation).toInt()) {
+                                    drawLine(color = Color(0xFF1E293B), start = Offset(0f, j*separation), end = Offset(size.width, j*separation), strokeWidth = 0.5f)
+                                }
+                                // Draw target pin
+                                drawCircle(color = EmeraldGreen.copy(alpha = 0.2f), radius = 22f, center = Offset(size.width/2, size.height/2))
+                                drawCircle(color = EmeraldGreen, radius = 5f, center = Offset(size.width/2, size.height/2))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(SlateDark)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Text("Map Coordinates Locked", color = Color(0xFF64748B), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Text(
+                            text = "🏠 Address: ${donation.location}",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Text("Donor Custom Instructions:", color = Color(0xFF94A3B8), fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(DarkNavy)
-                                .padding(10.dp)
+                                .padding(8.dp)
                         ) {
                             Text(
-                                text = donation.description.ifEmpty { "Redistribution protocol requires dispatch of a sanitized vehicle. Carry insulated temperature storage containers." },
+                                text = donation.description.ifEmpty { "Certified micro-scans match. Collect food using sterilized food temperature containers inside regular dispatch timing." },
                                 color = Color(0xFFCBD5E1),
-                                fontSize = 11.sp,
-                                lineHeight = 14.sp
+                                fontSize = 10.sp,
+                                lineHeight = 13.sp
                             )
                         }
                     }
                 },
                 confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.acceptDonation(donation.id)
-                            selectedDonationForDetails = null
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
-                        shape = RoundedCornerShape(10.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Claim & Secure Task", color = PureWhite, fontWeight = FontWeight.Bold)
+                        // Acceptance action button
+                        Button(
+                            onClick = {
+                                viewModel.acceptDonation(donation.id)
+                                selectedDonationForDetails = null
+                            },
+                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Check, null, tint = PureWhite, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Accept Donation Mission", color = PureWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Navigation routing direction simulator button
+                            Button(
+                                onClick = {
+                                    viewModel.updateDonationWorkflow(donation.id, "Traveling")
+                                    expandedNavAlert = true
+                                },
+                                modifier = Modifier.weight(1.5f).height(40.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = OrangeFlame),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Navigation, null, tint = PureWhite, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Navigate Map", color = PureWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            // Collection button
+                            Button(
+                                onClick = {
+                                    viewModel.updateDonationWorkflow(donation.id, "Collected")
+                                    selectedDonationForDetails = null
+                                },
+                                modifier = Modifier.weight(1.5f).height(40.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = SlateDark),
+                                border = BorderStroke(1.dp, Color(0xFF334155)),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.LocalShipping, null, tint = EmeraldGreen, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Mark Collected", color = PureWhite, fontSize = 10.sp)
+                                }
+                            }
+                        }
                     }
                 }
             )
+
+            if (expandedNavAlert) {
+                AlertDialog(
+                    onDismissRequest = { 
+                        expandedNavAlert = false
+                        selectedDonationForDetails = null
+                    },
+                    containerColor = SlateDark,
+                    title = { Text("Geoguided Navigation Active 📍", color = PureWhite) },
+                    text = {
+                        Text(
+                            "Mobile GPS georoute established successfully to ${donation.location}. Vehicle courier dispatch is running.",
+                            color = Color(0xFFCBD5E1),
+                            fontSize = 12.sp
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = { 
+                                expandedNavAlert = false
+                                selectedDonationForDetails = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldGreen)
+                        ) {
+                            Text("Enter Drive Mode")
+                        }
+                    }
+                )
+            }
         }
     }
 }

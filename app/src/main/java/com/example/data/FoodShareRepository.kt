@@ -14,8 +14,8 @@ class FoodShareRepository(private val dao: FoodShareDao) {
     // Helper to auto-create and populate the default admin account
     suspend fun createDefaultAdminIfMissing() {
         val adminEmail = "admin@foodshare.com"
-        val existing = dao.getUserByEmail(adminEmail)
-        if (existing == null) {
+        val existingAdmin = dao.getUserByEmail(adminEmail)
+        if (existingAdmin == null) {
             val adminUser = UserEntity(
                 email = adminEmail,
                 passwordHash = "password", // Clear text verification for the prototype
@@ -32,15 +32,14 @@ class FoodShareRepository(private val dao: FoodShareDao) {
             dao.insertNotification(
                 NotificationEntity(
                     title = "System Online",
-                    message = "Admin control panel initialized. Supabase local simulation activated."
+                    message = "Admin control panel initialized. Local database activated."
                 )
             )
         }
 
-        // Also pre-populate a few mock donations and NGOs for presentation richness
-        val nGOCount = dao.getUserByEmail("contact@hopehouse.org")
-        if (nGOCount == null) {
-            val ngoUser = UserEntity(
+        val ngoUser = dao.getUserByEmail("contact@hopehouse.org")
+        if (ngoUser == null) {
+            val ngo = UserEntity(
                 email = "contact@hopehouse.org",
                 passwordHash = "password",
                 name = "Hope House Refuge",
@@ -50,7 +49,12 @@ class FoodShareRepository(private val dao: FoodShareDao) {
                 co2OffsetKg = 1125.0,
                 totalDonations = 24
             )
-            val donorUser = UserEntity(
+            dao.insertUser(ngo)
+        }
+
+        val donorUser = dao.getUserByEmail("shangrila@hotel.com")
+        if (donorUser == null) {
+            val donor = UserEntity(
                 email = "shangrila@hotel.com",
                 passwordHash = "password",
                 name = "Shangri-La Hotel",
@@ -60,8 +64,7 @@ class FoodShareRepository(private val dao: FoodShareDao) {
                 co2OffsetKg = 1450.0,
                 totalDonations = 32
             )
-            dao.insertUser(ngoUser)
-            dao.insertUser(donorUser)
+            dao.insertUser(donor)
 
             // Insert mock active donations
             val donation1 = DonationEntity(
@@ -101,11 +104,33 @@ class FoodShareRepository(private val dao: FoodShareDao) {
 
     // --- Authentication ---
     suspend fun login(email: String, passwordHash: String, selectedRole: String): Boolean {
-        // Automatically make sure default admin is in place
         createDefaultAdminIfMissing()
 
-        val user = dao.getUserByEmail(email)
-        return if (user != null && user.passwordHash == passwordHash && user.role.lowercase() == selectedRole.lowercase()) {
+        val cleanEmail = email.trim().lowercase()
+        var user = dao.getUserByEmail(cleanEmail)
+
+        if (user == null) {
+            val allUsers = dao.getAllUsers().firstOrNull() ?: emptyList()
+            user = allUsers.find { it.email.equals(cleanEmail, ignoreCase = true) }
+        }
+
+        // Demo login support
+        if (user == null && (cleanEmail == "demo@foodshare.com" || cleanEmail == "demo")) {
+            val demoUser = UserEntity(
+                email = "demo@foodshare.com",
+                passwordHash = passwordHash,
+                name = "Demo ${selectedRole.replaceFirstChar { it.uppercase() }}",
+                role = selectedRole.lowercase(),
+                impactScore = 50,
+                mealsSaved = 100,
+                co2OffsetKg = 250.0,
+                totalDonations = 10
+            )
+            val id = dao.insertUser(demoUser)
+            user = demoUser.copy(id = id.toInt())
+        }
+
+        return if (user != null && user.passwordHash == passwordHash && user.role.equals(selectedRole, ignoreCase = true)) {
             _currentUser.value = user
             true
         } else {

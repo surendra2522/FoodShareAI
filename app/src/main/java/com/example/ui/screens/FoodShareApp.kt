@@ -306,113 +306,115 @@ fun FoodShareApp(viewModel: FoodShareViewModel = viewModel()) {
             }
 
             // --- Floating Interactive Chatbot Panel Overlay --
-            AnimatedVisibility(
-                visible = isChatActive,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(DarkNavy.copy(alpha = 0.4f))
-                        .clickable { isChatActive = false }
+            if (isChatActive) {
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.95f)
-                            .fillMaxHeight(0.85f)
-                            .align(Alignment.Center)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(LightGray)
-                            .clickable(enabled = false) { }
+                            .fillMaxSize()
+                            .background(DarkNavy.copy(alpha = 0.4f))
+                            .clickable { isChatActive = false }
                     ) {
-                        ChatbotScreen(
-                            viewModel = viewModel,
-                            onDismiss = { isChatActive = false }
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.95f)
+                                .fillMaxHeight(0.85f)
+                                .align(Alignment.Center)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(LightGray)
+                        ) {
+                            ChatbotScreen(
+                                viewModel = viewModel,
+                                onDismiss = { isChatActive = false }
+                            )
+                        }
                     }
                 }
             }
 
             // --- Alerts Dialog Popups Panel Overlay ---
-            AnimatedVisibility(
-                visible = showNotificationsPanel,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(DarkNavy.copy(alpha = 0.5f))
-                        .clickable { showNotificationsPanel = false }
+            if (showNotificationsPanel) {
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    Card(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.9f)
-                            .fillMaxHeight(0.7f)
-                            .align(Alignment.Center)
-                            .clickable(enabled = false) { },
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = PureWhite)
+                            .fillMaxSize()
+                            .background(DarkNavy.copy(alpha = 0.5f))
+                            .clickable { showNotificationsPanel = false }
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "System Notifications",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = DarkNavy
-                                )
-                                IconButton(onClick = { showNotificationsPanel = false }) {
-                                    Icon(Icons.Default.Close, "Dismiss")
-                                }
-                            }
-
-                            Divider(color = GrayBorder)
-
-                            if (notificationsList.isEmpty()) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().weight(1f),
-                                    contentAlignment = Alignment.Center
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth(0.9f)
+                                .fillMaxHeight(0.7f)
+                                .align(Alignment.Center),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = PureWhite)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "No alerts inside inbox yet.",
-                                        fontSize = 12.sp,
-                                        color = MutedSlate,
-                                        textAlign = TextAlign.Center
+                                        "System Notifications",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DarkNavy
                                     )
+                                    IconButton(onClick = { showNotificationsPanel = false }) {
+                                        Icon(Icons.Default.Close, "Dismiss")
+                                    }
                                 }
-                            } else {
-                                LazyColumn(
-                                    modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    items(notificationsList) { alert ->
-                                        Card(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp),
-                                            colors = CardDefaults.cardColors(containerColor = LightEmerald)
-                                        ) {
-                                            Column(modifier = Modifier.padding(12.dp)) {
-                                                Text(
-                                                    text = alert.title,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = EmeraldGreen
-                                                )
-                                                Text(
-                                                    text = alert.message,
-                                                    fontSize = 11.sp,
-                                                    color = SlateDark,
-                                                    lineHeight = 16.sp,
-                                                    modifier = Modifier.padding(top = 2.dp)
-                                                )
+
+                                Divider(color = GrayBorder)
+
+                                if (notificationsList.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "No alerts inside inbox yet.",
+                                            fontSize = 12.sp,
+                                            color = MutedSlate,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        items(notificationsList) { alert ->
+                                            Card(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(12.dp),
+                                                colors = CardDefaults.cardColors(containerColor = LightEmerald)
+                                            ) {
+                                                Column(modifier = Modifier.padding(12.dp)) {
+                                                    Text(
+                                                        text = alert.title,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = EmeraldGreen
+                                                    )
+                                                    Text(
+                                                        text = alert.message,
+                                                        fontSize = 11.sp,
+                                                        color = SlateDark,
+                                                        lineHeight = 16.sp,
+                                                        modifier = Modifier.padding(top = 2.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -424,55 +426,56 @@ fun FoodShareApp(viewModel: FoodShareViewModel = viewModel()) {
             }
 
             // --- Create Donation Modal Dialog Panel Screen ---
-            AnimatedVisibility(
-                visible = isCreatingDonation,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(DarkNavy.copy(alpha = 0.5f))
-                        .clickable { isCreatingDonation = false }
+            if (isCreatingDonation) {
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize(0.95f)
-                            .align(Alignment.Center)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(LightGray)
-                            .clickable(enabled = false) { }
+                            .fillMaxSize()
+                            .background(DarkNavy.copy(alpha = 0.5f))
+                            .clickable { isCreatingDonation = false }
                     ) {
-                        Column {
-                            // Secondary Top Nav Bar inside Model
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(DarkNavy)
-                                    .padding(vertical = 4.dp, horizontal = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "Redistribute Excess Meal",
-                                    color = PureWhite,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                IconButton(onClick = { isCreatingDonation = false }) {
-                                    Icon(Icons.Default.Close, "Dismiss Form Dialog", tint = PureWhite)
-                                }
-                            }
-
-                            Box(modifier = Modifier.weight(1f)) {
-                                CreateDonationScreen(
-                                    viewModel = viewModel,
-                                    onDonationCreated = {
-                                        isCreatingDonation = false
-                                        currentMainTab = "Home"
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize(0.95f)
+                                .align(Alignment.Center)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(LightGray)
+                        ) {
+                            Column {
+                                // Secondary Top Nav Bar inside Model
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(DarkNavy)
+                                        .padding(vertical = 4.dp, horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Redistribute Excess Meal",
+                                        color = PureWhite,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    IconButton(onClick = { isCreatingDonation = false }) {
+                                        Icon(Icons.Default.Close, "Dismiss Form Dialog", tint = PureWhite)
                                     }
-                                )
+                                }
+
+                                Box(modifier = Modifier.weight(1f)) {
+                                    CreateDonationScreen(
+                                        viewModel = viewModel,
+                                        onDonationCreated = {
+                                            isCreatingDonation = false
+                                            currentMainTab = "Home"
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

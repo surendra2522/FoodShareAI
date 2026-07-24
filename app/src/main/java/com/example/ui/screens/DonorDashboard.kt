@@ -29,6 +29,7 @@ import com.example.data.local.DonationEntity
 import com.example.ui.theme.*
 import com.example.ui.viewmodel.FoodShareViewModel
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 @Composable
 fun DonorDashboard(
@@ -47,19 +48,10 @@ fun DonorDashboard(
         personalDonations.take(4)
     }
 
-    // Live state to simulate dynamic ticking stats
-    var liveNgosHelpedSeed by remember { mutableStateOf(4) }
-    var liveMealsSharedSeed by remember { mutableStateOf(currentUser?.mealsSaved ?: 120) }
-    
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(12000)
-            liveMealsSharedSeed += (1..3).random()
-            if (mathRandomChance(0.3f)) {
-                liveNgosHelpedSeed += 1
-            }
-        }
-    }
+    val totalDonationsVal = (currentUser?.totalDonations ?: 0) + personalDonations.size
+    val totalMealsVal = (currentUser?.mealsSaved ?: 0) + personalDonations.sumOf { it.quantity }
+    val ngosCountVal = (if ((currentUser?.totalDonations ?: 0) > 0) 2 else 0) + personalDonations.mapNotNull { it.ngoName }.distinct().size
+    val co2Val = totalMealsVal * 2.5f
 
     LazyColumn(
         modifier = Modifier
@@ -209,10 +201,9 @@ fun DonorDashboard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // TOTAL DONATIONS
-                    val lifeDonations = currentUser?.totalDonations ?: 8
                     ImpactCard(
                         title = "Total Donations",
-                        value = "$lifeDonations",
+                        value = "$totalDonationsVal",
                         unit = "listings",
                         icon = Icons.Default.Inventory2,
                         color = EmeraldGreen,
@@ -222,7 +213,7 @@ fun DonorDashboard(
                     // MEALS SHARED
                     ImpactCard(
                         title = "Meals Shared",
-                        value = "${currentUser?.mealsSaved ?: liveMealsSharedSeed}",
+                        value = "$totalMealsVal",
                         unit = "portions",
                         icon = Icons.Default.Restaurant,
                         color = AccentTeal,
@@ -235,14 +226,9 @@ fun DonorDashboard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // NGOS HELPED
-                    val ngosCount = if ((currentUser?.totalDonations ?: 0) > 0) {
-                        ((currentUser?.totalDonations ?: 0) * 2 - 1).coerceAtLeast(2)
-                    } else {
-                        liveNgosHelpedSeed
-                    }
                     ImpactCard(
                         title = "NGOs Helped",
-                        value = "$ngosCount",
+                        value = "$ngosCountVal",
                         unit = "vetted",
                         icon = Icons.Default.Handshake,
                         color = OrangeFlame,
@@ -250,10 +236,9 @@ fun DonorDashboard(
                     )
 
                     // CO2 SAVED
-                    val co2Val = currentUser?.co2OffsetKg ?: ((currentUser?.mealsSaved ?: liveMealsSharedSeed) * 0.45)
                     ImpactCard(
                         title = "CO₂ Saved",
-                        value = String.format("%.1f", co2Val),
+                        value = String.format(Locale.US, "%.1f", co2Val),
                         unit = "kg CO₂ offset",
                         icon = Icons.Default.Eco,
                         color = Color(0xFF34D399),

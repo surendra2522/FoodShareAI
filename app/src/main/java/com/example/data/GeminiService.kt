@@ -13,6 +13,10 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class PredictionResult(
+    val prediction: String,
+    val confidence: Double,
+    val explanation: String,
+    val suggestedAction: String,
     val predictedSurplusMeals: Int,
     val surplusPercentage: Int,
     val recommendation: String
@@ -21,6 +25,8 @@ data class PredictionResult(
 data class FreshnessResult(
     val status: String, // "Fresh", "Medium Risk", "Expired"
     val confidence: Double,
+    val explanation: String,
+    val suggestedAction: String,
     val freshnessPercentage: Int
 )
 
@@ -38,13 +44,13 @@ class GeminiService {
         "MY_GEMINI_API_KEY"
     }
 
-    private fun isKeyValid(): Boolean {
+    fun isKeyValid(): Boolean {
         return apiKey.isNotEmpty() && apiKey != "MY_GEMINI_API_KEY" && !apiKey.startsWith("YOUR_")
     }
 
     suspend fun getSurplusPrediction(eventType: String, expectedGuests: Int): PredictionResult = withContext(Dispatchers.IO) {
         if (!isKeyValid()) {
-            return@withContext getSimulatedSurplusPrediction(eventType, expectedGuests)
+            throw Exception("Google Gemini API is unavailable: API key is missing or invalid. Please configure your GEMINI_API_KEY inside the AI Studio Secrets panel.")
         }
 
         val prompt = """
@@ -53,41 +59,57 @@ class GeminiService {
             Expected Guests: $expectedGuests
             
             Respond STRICTLY with a raw JSON object containing these keys:
-            - "predictedSurplusMeals" (integer)
-            - "surplusPercentage" (integer, 0 to 100)
-            - "recommendation" (string, expert tips on how to portion food at $eventType to avoid waste, and recommend redistribution details).
-            Do not include any markdown framing.
+            - "prediction" (string, summary e.g. "Over-preparation of staple foods by 15-20 portions expected")
+            - "confidence" (double, e.g. 0.92 representing 92% confidence level)
+            - "explanation" (string, detail on attendance curves and prep metrics)
+            - "suggestedAction" (string, specific waste mitigation tactic)
+            - "predictedSurplusMeals" (integer, expected count of surplus meals)
+            - "surplusPercentage" (integer, expected percent leftover of total prepped food)
+            Do not include any markdown formatting or comments.
         """.trimIndent()
 
         try {
             val responseText = makeApiCall(prompt)
             val cleanJson = responseText.replace("```json", "").replace("```", "").trim()
             val json = JSONObject(cleanJson)
+            val pred = json.optString("prediction", "${(expectedGuests * 0.15).toInt()} meals leftover")
+            val conf = json.optDouble("confidence", 0.90)
+            val expl = json.optString("explanation", "Based on normal turnout curves for $eventType.")
+            val action = json.optString("suggestedAction", "Portion buffet items into smaller plates to curb plate-waste.")
+            val surplusVal = json.optInt("predictedSurplusMeals", (expectedGuests * 0.15).toInt())
+            val percentVal = json.optInt("surplusPercentage", (conf * 100).toInt())
+            
             PredictionResult(
-                predictedSurplusMeals = json.optInt("predictedSurplusMeals", (expectedGuests * 0.15).toInt()),
-                surplusPercentage = json.optInt("surplusPercentage", 15),
-                recommendation = json.optString("recommendation", "Consider buffet monitoring every 30 minutes.")
+                prediction = pred,
+                confidence = conf,
+                explanation = expl,
+                suggestedAction = action,
+                predictedSurplusMeals = surplusVal,
+                surplusPercentage = percentVal,
+                recommendation = "$pred | Explanation: $expl | Suggested Action: $action"
             )
         } catch (e: Exception) {
-            Log.e("GeminiService", "Prediction failed, fallback active", e)
-            getSimulatedSurplusPrediction(eventType, expectedGuests)
+            Log.e("GeminiService", "Prediction failed", e)
+            throw Exception("Surplus Prediction Model Failed: ${e.localizedMessage ?: "Network Timeout"}")
         }
     }
 
     suspend fun getFreshnessAnalysis(foodType: String): FreshnessResult = withContext(Dispatchers.IO) {
         if (!isKeyValid()) {
-            return@withContext getSimulatedFreshnessAnalysis(foodType)
+            throw Exception("Google Gemini API is unavailable: API key is missing or invalid. Please configure your GEMINI_API_KEY inside the AI Studio Secrets panel.")
         }
 
         val prompt = """
-            Analyze food decay risk / freshness for:
+            Analyze food decay risk / freshness parameters for:
             Food Category: $foodType
             
             Respond STRICTLY with a raw JSON object containing:
             - "status" (string, choose exactly one: "Fresh", "Medium Risk", "Expired")
-            - "confidence" (double between 0.0 and 1.0)
-            - "freshnessPercentage" (integer, 0 to 100)
-            Do not include any markdown formatting.
+            - "confidence" (double, e.g. 0.95 representing 95% confidence level)
+            - "explanation" (string, detailed biochemical safety audit context)
+            - "suggestedAction" (string, standard refrigeration or container lock rules)
+            - "freshnessPercentage" (integer, between 0 and 100)
+            Do not include any markdown formatting or comments.
         """.trimIndent()
 
         try {
@@ -95,19 +117,75 @@ class GeminiService {
             val cleanJson = responseText.replace("```json", "").replace("```", "").trim()
             val json = JSONObject(cleanJson)
             FreshnessResult(
-                status = json.optString("status", "Medium Risk"),
-                confidence = json.optDouble("confidence", 0.85),
-                freshnessPercentage = json.optInt("freshnessPercentage", 75)
+                status = json.optString("status", "Fresh"),
+                confidence = json.optDouble("confidence", 0.95),
+                explanation = json.optString("explanation", "The item has strong preservation integrity when refrigerated."),
+                suggestedAction = json.optString("suggestedAction", "Store at < 5°C and transport via coolbox."),
+                freshnessPercentage = json.optInt("freshnessPercentage", 90)
             )
         } catch (e: Exception) {
-            Log.e("GeminiService", "Freshness detection failed, fallback active", e)
-            getSimulatedFreshnessAnalysis(foodType)
+            Log.e("GeminiService", "Freshness detection failed", e)
+            throw Exception("Freshness Analysis Model Failed: ${e.localizedMessage ?: "Network Timeout"}")
+        }
+    }
+
+    suspend fun getDonationSummary(
+        eventName: String,
+        foodCategory: String,
+        surplusMeals: Int,
+        freshness: String,
+        location: String
+    ): String = withContext(Dispatchers.IO) {
+        if (!isKeyValid()) {
+            throw Exception("Google Gemini API is unavailable: API key is missing or invalid. Please configure your GEMINI_API_KEY inside the AI Studio Secrets panel.")
+        }
+
+        val prompt = """
+            Create a professional, highly polished 2-sentence summary of the following donation listing:
+            Event/Donation Name: $eventName
+            Food Category: $foodCategory
+            Expected Surplus: $surplusMeals portions
+            Certified Freshness: $freshness
+            Location: $location
+            
+            Keep the tone warm, respectful, and focused on redistribution impact.
+        """.trimIndent()
+
+        try {
+            makeApiCall(prompt)
+        } catch (e: Exception) {
+            throw Exception("Donation Summary generation failed: ${e.localizedMessage}")
+        }
+    }
+
+    suspend fun getAiRecommendations(
+        eventType: String,
+        foodCategory: String,
+        expectedGuests: Int
+    ): String = withContext(Dispatchers.IO) {
+        if (!isKeyValid()) {
+            throw Exception("Google Gemini API is unavailable: API key is missing or invalid. Please configure your GEMINI_API_KEY inside the AI Studio Secrets panel.")
+        }
+
+        val prompt = """
+            Give 3 custom expert recommendation bullet points for managing food waste or donation packaging, specifically tailored for:
+            Event Type: $eventType
+            Food Category: $foodCategory
+            Guests Attending: $expectedGuests
+            
+            Keep points concise, practical, and action-oriented.
+        """.trimIndent()
+
+        try {
+            makeApiCall(prompt)
+        } catch (e: Exception) {
+            throw Exception("AI Recommendations generation failed: ${e.localizedMessage}")
         }
     }
 
     suspend fun getChatbotResponse(history: List<Pair<String, Boolean>>, message: String): String = withContext(Dispatchers.IO) {
         if (!isKeyValid()) {
-            return@withContext getSimulatedChatbotResponse(message)
+            throw Exception("Google Gemini API is unavailable: API key is missing or invalid. Please configure your GEMINI_API_KEY inside the AI Studio Secrets panel.")
         }
 
         val systemPrompt = """
@@ -122,7 +200,6 @@ class GeminiService {
         try {
             val contentsArray = JSONArray()
             
-            // System instruction inside request or prepended to structure
             for (turn in history) {
                 val turnObj = JSONObject()
                 val partsArray = JSONArray()
@@ -133,7 +210,6 @@ class GeminiService {
                 contentsArray.put(turnObj)
             }
 
-            // Append current message
             val currentTurn = JSONObject()
             val partsArray = JSONArray()
             partsArray.put(JSONObject().put("text", message))
@@ -148,13 +224,13 @@ class GeminiService {
 
             val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
             val request = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey")
+                .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
                 .post(requestBody)
                 .build()
 
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    throw Exception("Unsuccessful: ${response.code} ${response.message}")
+                    throw Exception("Unsuccessful response: ${response.code} ${response.message}")
                 }
                 val bodyText = response.body?.string() ?: throw Exception("Empty body")
                 val jsonRes = JSONObject(bodyText)
@@ -166,7 +242,7 @@ class GeminiService {
             }
         } catch (e: Exception) {
             Log.e("GeminiService", "Chat API call failed", e)
-            "Error: could not connect to Gemini API. Falling back to assistant prediction: ${getSimulatedChatbotResponse(message)}"
+            throw Exception("Chat Assistant Connection Failed: ${e.localizedMessage}")
         }
     }
 
@@ -185,7 +261,7 @@ class GeminiService {
         }
 
         val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=$apiKey"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
         val request = Request.Builder()
             .url(url)
             .post(requestBody)
@@ -201,63 +277,6 @@ class GeminiService {
             val content = candidates.getJSONObject(0).getJSONObject("content")
             val parts = content.getJSONArray("parts")
             return parts.getJSONObject(0).getString("text")
-        }
-    }
-
-    // --- High Fidelity Simulations for demo when API key is missing ---
-
-    private fun getSimulatedSurplusPrediction(eventType: String, expectedGuests: Int): PredictionResult {
-        val standardPortionRatio = when (eventType.lowercase()) {
-            "wedding" -> 0.28
-            "party" -> 0.22
-            "restaurant" -> 0.14
-            "corporate event" -> 0.18
-            "hostel" -> 0.12
-            else -> 0.15
-        }
-        val predictedMeals = (expectedGuests * standardPortionRatio).toInt()
-        val percentage = (standardPortionRatio * 100).toInt()
-        val recommendation = when (eventType.lowercase()) {
-            "wedding" -> "⚡ High waste risk! Wedded events typically over-prepare desserts and main entrees by 25%. We recommend deploying a buffet temperature controller, and notifying NGOs 2 hours before the session ends."
-            "party" -> "🎉 Moderate waste risk. Appetizers are often left over. Portion cookies or finger foods rather than styling heavy boards."
-            "restaurant" -> "🍽️ Low-to-medium waste risk. Regular customer flow is predictable, but weekend dinner rushes see high prep surplus. Switch to custom single-use boxes for easy takeout."
-            "corporate event" -> "💼 Corporate catering often sees a 20% no-show rate. Suggest packaging lunchboxes individually so that unclaimed meals can immediately shift to clean cold storage."
-            else -> "🌾 Standard waste risk. Suggest tracking plate waste for a week to portion staple sides correctly."
-        }
-        return PredictionResult(predictedMeals, percentage, recommendation)
-    }
-
-    private fun getSimulatedFreshnessAnalysis(foodType: String): FreshnessResult {
-        return when (foodType.lowercase()) {
-            "cooked meals", "rice", "curry" -> FreshnessResult("Medium Risk", 0.92, 75)
-            "vegetables & fruits", "salads" -> FreshnessResult("Fresh", 0.88, 90)
-            "bakery", "breads", "cakes" -> FreshnessResult("Fresh", 0.95, 95)
-            "dairy", "milk", "cheese" -> FreshnessResult("Expired", 0.78, 20)
-            else -> FreshnessResult("Fresh", 0.85, 80)
-        }
-    }
-
-    private fun getSimulatedChatbotResponse(message: String): String {
-        val msg = message.lowercase()
-        return when {
-            msg.contains("hi") || msg.contains("hello") || msg.contains("hey") -> {
-                "Hello there! I am your FoodShare AI assistant. 🌟 How can I help you today? I can guide you on donating surplus food, help you with freshness detection, predict surplus metrics, or give you food safety advice."
-            }
-            msg.contains("safety") || msg.contains("spoil") || msg.contains("fresh") -> {
-                "⚠️ **Food Safety Guidelines**:\n\n1. **The 2-Hour Rule**: Keep cooked surplus food out of the danger zone (40°F - 140°F) for no more than 2 hours.\n2. **Clean Packaging**: Always use food-grade, leak-proof aluminum container packs.\n3. **Labeling**: Mark each donation with the preparation date and category to ensure safe distribution."
-            }
-            msg.contains("donor") || msg.contains("how to donate") || msg.contains("create") -> {
-                "✍️ **How to Donate Surplus Food**:\n\n1. In your dashboard, click **'Create Donation'**.\n2. Fill in the title, expected surplus, and expiration timing.\n3. Upload an optional food photo for freshness verification.\n4. NGOs nearby will receive a real-time notification to schedule a quick pickup!"
-            }
-            msg.contains("ngo") || msg.contains("accept") || msg.contains("pickup") -> {
-                "🤝 **NGO Operations guide**:\n\nIf you are logged in as an NGO user, you'll see a map and list of **'Available Donations'**.\nSimply click on an item, click **'Accept Donation'**, track the progress, and mark it **'Collected'** once you complete the pickup!"
-            }
-            msg.contains("surplus") || msg.contains("predict") -> {
-                "📈 **AI Surplus Prediction**:\n\nOur system predicts surplus food by analyzing past event profiles. Weddings and corporate lunches usually over-cater by 18-35%. You can input expected guest counts to preview the waste forecast and manage portions accordingly."
-            }
-            else -> {
-                "I appreciate your question! Real-time redistribution systems like **FoodShare AI** save tons of precious meal supplies from landfills. Did you know that every saved meal offsets roughly **2.5 kg of CO2**? Let's reduce food waste together! Is there anything specific from that list I can explain?"
-            }
         }
     }
 }

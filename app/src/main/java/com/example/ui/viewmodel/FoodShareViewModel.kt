@@ -59,6 +59,14 @@ class FoodShareViewModel(application: Application) : AndroidViewModel(applicatio
     private val _freshnessResult = MutableStateFlow<FreshnessResult?>(null)
     val freshnessResult: StateFlow<FreshnessResult?> = _freshnessResult
 
+    // AI Summary state
+    private val _donationSummary = MutableStateFlow<String?>(null)
+    val donationSummary: StateFlow<String?> = _donationSummary
+
+    // AI Recommendations state
+    private val _aiRecommendations = MutableStateFlow<String?>(null)
+    val aiRecommendations: StateFlow<String?> = _aiRecommendations
+
     // AI Chat Messages state (Message, IsUser)
     private val _chatMessages = MutableStateFlow<List<Pair<String, Boolean>>>(
         listOf("Hello! I am your FoodShare AI. How can I help you reduce food waste today?" to false)
@@ -71,9 +79,15 @@ class FoodShareViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun isGeminiApiAvailable(): Boolean = geminiService.isKeyValid()
+
     fun clearMessages() {
         _errorMessage.value = null
         _successMessage.value = null
+    }
+
+    fun setErrorMessage(message: String?) {
+        _errorMessage.value = message
     }
 
     // --- Auth Actions ---
@@ -81,13 +95,19 @@ class FoodShareViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
-            val success = repository.login(email, passwordHash, role)
-            _isLoading.value = false
-            if (success) {
-                _successMessage.value = "Welcome back, ${repository.currentUser.value?.name}!"
-                onSuccess()
-            } else {
-                _errorMessage.value = "Invalid login credentials for role $role."
+            try {
+                val cleanEmail = email.trim().lowercase()
+                val success = repository.login(cleanEmail, passwordHash, role)
+                if (success) {
+                    _successMessage.value = "Welcome back, ${repository.currentUser.value?.name}!"
+                    onSuccess()
+                } else {
+                    _errorMessage.value = "Invalid login credentials for role ${role.uppercase()}."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = "Backend not connected. Please connect your backend or enable Demo Mode."
+            } finally {
+                _isLoading.value = false
             }
         }
     }
@@ -96,13 +116,19 @@ class FoodShareViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
-            val success = repository.register(email, name, passwordHash, role)
-            _isLoading.value = false
-            if (success) {
-                _successMessage.value = "Account created successfully!"
-                onSuccess()
-            } else {
-                _errorMessage.value = "Registration failed. Email may already be registered."
+            try {
+                val cleanEmail = email.trim().lowercase()
+                val success = repository.register(cleanEmail, name, passwordHash, role)
+                if (success) {
+                    _successMessage.value = "Account created successfully!"
+                    onSuccess()
+                } else {
+                    _errorMessage.value = "Registration failed. Email may already be registered."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = "Backend not connected. Please connect your backend or enable Demo Mode."
+            } finally {
+                _isLoading.value = false
             }
         }
     }
@@ -111,13 +137,19 @@ class FoodShareViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
-            val success = repository.resetPassword(email, newPasswordHash)
-            _isLoading.value = false
-            if (success) {
-                _successMessage.value = "Password reset successfully! Please log in with your new password."
-                onSuccess()
-            } else {
-                _errorMessage.value = "Reset failed. Registered email not found."
+            try {
+                val cleanEmail = email.trim().lowercase()
+                val success = repository.resetPassword(cleanEmail, newPasswordHash)
+                if (success) {
+                    _successMessage.value = "Password reset successfully! Please log in with your new password."
+                    onSuccess()
+                } else {
+                    _errorMessage.value = "Reset failed. Registered email not found."
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = "Backend not connected. Please connect your backend or enable Demo Mode."
+            } finally {
+                _isLoading.value = false
             }
         }
     }
@@ -202,7 +234,7 @@ class FoodShareViewModel(application: Application) : AndroidViewModel(applicatio
                     recommendation = result.recommendation
                 )
             } catch (e: Exception) {
-                _errorMessage.value = "Prediction processing failed."
+                _errorMessage.value = e.localizedMessage ?: "Prediction processing failed."
             } finally {
                 _isLoading.value = false
             }
@@ -223,7 +255,47 @@ class FoodShareViewModel(application: Application) : AndroidViewModel(applicatio
                     freshnessPercentage = result.freshnessPercentage
                 )
             } catch (e: Exception) {
-                _errorMessage.value = "Freshness analysis timed out."
+                _errorMessage.value = e.localizedMessage ?: "Freshness analysis timed out."
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun generateDonationSummary(
+        eventName: String,
+        foodCategory: String,
+        surplusMeals: Int,
+        freshness: String,
+        location: String
+    ) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            try {
+                val summary = geminiService.getDonationSummary(eventName, foodCategory, surplusMeals, freshness, location)
+                _donationSummary.value = summary
+            } catch (e: Exception) {
+                _donationSummary.value = "Unable to generate summary: ${e.message}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    fun generateAiRecommendations(
+        eventType: String,
+        foodCategory: String,
+        expectedGuests: Int
+    ) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            try {
+                val recommendations = geminiService.getAiRecommendations(eventType, foodCategory, expectedGuests)
+                _aiRecommendations.value = recommendations
+            } catch (e: Exception) {
+                _aiRecommendations.value = "Unable to generate recommendations: ${e.message}"
             } finally {
                 _isLoading.value = false
             }
